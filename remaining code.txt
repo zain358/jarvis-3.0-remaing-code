@@ -1,0 +1,81 @@
+def update_camera_feed(self):
+    """Update camera feed with MediaPipe processing"""
+    with self.mp_hands.Hands(
+        min_detection_confidence=0.7,
+        min_tracking_confidence=0.5,
+        max_num_hands=1
+    ) as hands:
+        with self.mp_pose.Pose(
+            min_detection_confidence=0.7,
+            min_tracking_confidence=0.5
+        ) as pose:
+            while self.camera_active and self.cap.isOpened():
+                ret, frame = self.cap.read()
+                if not ret:
+                    break
+
+                frame = cv2.flip(frame, 1)
+                rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB) 
+
+                hand_results = hands.process(rgb_frame)                                                                          
+                pose_results = pose.process(rgb_frame)
+
+                if hand_results.multi_hand_landmarks:
+                    for hand_landmarks in hand_results.multi_hand_landmarks:
+                        self.mp_drawing.draw_landmarks(
+                            frame, hand_landmarks, self.mp_hands.HAND_CONNECTIONS
+                        ) 
+
+                if self.motion_active:
+                    self.process_gestures(hand_landmarks, frame)
+
+                if pose_results.pose_landmarks:
+                    self.mp_drawing.draw_landmarks(
+                        frame, pose_results.pose_landmarks, self.mp_pose.POSE_CONNECTIONS
+                    )  
+
+                    img = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                    img = Image.fromarray(img)
+                    img = img.resize((640, 480), Image.Resampling.LANCZOS)
+                    imgtk = ImageTk.PhotoImage(image=img)
+
+                    self.message_queue.put(('camera', imgtk))
+
+                    if cv2.waitKey(1) & 0xFF == ord('q'):
+                        break  
+
+def process_gesture(self, hand_landmarks, frame):
+    """Process hand gestures and execute commands"""
+    if self.gesture_cooldown > 0:
+        self.gesture_cooldown -= 1
+        return
+    
+    landmarks = hand_landmarks.landmark
+    h, w, _ = frame.shape
+
+    thumb_tip = landmarks[self.mp_hands.HandLandmark.THUMB_TIP]
+    index_tip = landmarks[self.mp_hands.HandLandmark.INDEX_FINGER_TIP]
+    middle_tip = landmarks[self.mp_hands.HandLandmark.MIDDLE_FINGER_TIP]
+        
+        # Calculate distances
+    thumb_index_dist = np.sqrt(
+            (thumb_tip.x - index_tip.x)**2 + 
+            (thumb_tip.y - index_tip.y)**2
+        )
+        
+    gesture = "None"
+
+    if thumb_index_dist < 0.05:
+        gesture = "Click"
+        pyautogui.click()
+        self.gesture_cooldown = 20
+
+
+def update_console(self, message):
+    """Insert a new message into the console safely"""
+    timestamp = time.strftime("%H:%M:%S")
+    formatted_message = f"[{timestamp}] {message}\n"
+    
+    self.console.insert(tk.END, formatted_message)
+    self.console.see(tk.END)
+    self.console.update_idletasks()
